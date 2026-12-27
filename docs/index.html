@@ -1,0 +1,756 @@
+<!doctype html>
+<html lang="en" data-type="software">
+  <meta name="page-type" content="software" /><meta
+    name="site-kind"
+    content="software"
+  /><meta
+    name="description"
+    content="Inspect recorded worker lifetimes, CPU and memory across a command exit."
+  />
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'"
+  />
+  <title>Aftertrace · Process replay</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      color-scheme: dark;
+      --bg: #0b1221;
+      --panel: #111d31;
+      --mint: #56e1ce;
+      --coral: #ff896b;
+      --line: #283750;
+      --muted: #a9bad1;
+      --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+      --label: clamp(136px, 18%, 205px);
+    }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: #f4f7fc;
+      font:
+        16px -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        sans-serif;
+    }
+    main {
+      width: min(1190px, 92%);
+      margin: auto;
+      padding: 26px 0;
+    }
+    header,
+    .line,
+    .controls,
+    .stats,
+    .brand,
+    .legend,
+    .stat {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    header,
+    .line,
+    .stats {
+      justify-content: space-between;
+    }
+    header {
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 21px;
+    }
+    .brand {
+      font-size: 23px;
+      letter-spacing: -1px;
+      font-weight: 650;
+      gap: 9px;
+    }
+    small,
+    .mono,
+    button,
+    output,
+    .axis,
+    .legend,
+    footer,
+    .stat span {
+      font: 13px var(--mono);
+      letter-spacing: 0;
+    }
+    small,
+    footer,
+    .axis,
+    .stat span,
+    #subtitle {
+      color: var(--muted);
+    }
+    h1 {
+      font-size: clamp(35px, 4.4vw, 64px);
+      letter-spacing: -0.055em;
+      font-weight: 580;
+      line-height: 1.04;
+      margin: 0;
+    }
+    #subtitle {
+      line-height: 1.45;
+      margin: 12px 0 0;
+    }
+    .intro {
+      margin: 34px 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 24px;
+    }
+    #duration {
+      font: 500 clamp(32px, 4vw, 57px) var(--mono);
+      color: var(--coral);
+      letter-spacing: -0.07em;
+      text-align: right;
+    }
+    .tail {
+      text-align: right;
+      white-space: nowrap;
+    }
+    section {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+    .line,
+    .controls,
+    .stats {
+      padding: 14px 26px;
+    }
+    .line,
+    .stats {
+      border-bottom: 1px solid var(--line);
+    }
+    .legend {
+      color: #d8e1f3;
+      gap: 22px;
+    }
+    .legend span:before {
+      content: "";
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 2px;
+      background: var(--mint);
+      margin-right: 8px;
+    }
+    .legend span + span:before {
+      background: var(--coral);
+    }
+    button {
+      cursor: pointer;
+      background: #192944;
+      color: #f1f5ff;
+      border: 1px solid #394d69;
+      border-radius: 8px;
+      min-height: 44px;
+      padding: 0 15px;
+      transition:
+        background 0.18s,
+        transform 0.18s;
+    }
+    button:hover {
+      background: #283d5b;
+      transform: translateY(-1px);
+    }
+    button:active {
+      transform: scale(0.98);
+    }
+    :focus-visible {
+      outline: 2px solid white;
+      outline-offset: -3px;
+    }
+    #play {
+      min-width: 100px;
+      background: var(--mint);
+      color: #0b1221;
+      font-weight: bold;
+    }
+    #play:before {
+      content: "▶ ";
+      font-size: 11px;
+    }
+    #play.playing:before {
+      content: "Ⅱ ";
+    }
+    #clock {
+      min-width: 60px;
+      text-align: right;
+    }
+    input {
+      flex: 1;
+      min-width: 40px;
+      height: 44px;
+      accent-color: var(--mint);
+      cursor: pointer;
+    }
+    #tracks {
+      position: relative;
+      margin: 24px 26px 0;
+    }
+    .track,
+    .axis,
+    .telemetry {
+      display: grid;
+      grid-template-columns: var(--label) minmax(0, 1fr);
+      align-items: center;
+      width: 100%;
+      text-align: left;
+    }
+    .track {
+      background: none;
+      border: none;
+      padding: 0;
+      border-top: 1px solid var(--line);
+      border-radius: 0;
+      min-height: 54px;
+    }
+    .track:hover {
+      transform: none;
+      background: #20314a;
+    }
+    .track[aria-pressed="true"] {
+      color: var(--mint);
+      font-weight: bold;
+      background: #192943;
+    }
+    .track[aria-pressed="true"] > span:before {
+      content: "› ";
+      color: var(--mint);
+    }
+    .axis {
+      height: 30px;
+      font-size: 12px;
+    }
+    .axis div {
+      display: flex;
+      justify-content: space-between;
+    }
+    .lane,
+    .plot {
+      position: relative;
+      background: repeating-linear-gradient(
+        90deg,
+        #3b4e6880 0 1px,
+        transparent 1px 5%
+      );
+      cursor: crosshair;
+    }
+    .lane {
+      height: 54px;
+    }
+    .bar {
+      position: absolute;
+      height: 28px;
+      top: 13px;
+      border-radius: 4px;
+      overflow: hidden;
+      transform-origin: left;
+    }
+    .bar svg,
+    .plot svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .needle {
+      position: absolute;
+      inset: 30px 0 0 var(--label);
+      pointer-events: none;
+    }
+    .needle i {
+      position: absolute;
+      height: 100%;
+      border-left: 2px solid white;
+    }
+    .needle i:first-child {
+      border-left: 1px dashed var(--coral);
+    }
+    #cursor:before {
+      content: "";
+      position: absolute;
+      top: -3px;
+      left: -5px;
+      border: 4px solid white;
+      transform: rotate(45deg);
+    }
+    .telemetry {
+      border-top: 1px solid var(--line);
+      min-height: 82px;
+    }
+    .telemetry span {
+      font: 12px var(--mono);
+      color: var(--muted);
+    }
+    .telemetry strong {
+      display: block;
+      color: white;
+      font: 500 22px var(--mono);
+      letter-spacing: -1px;
+      margin-top: 5px;
+    }
+    .plot {
+      height: 80px;
+    }
+    .stats {
+      border-top: 1px solid var(--line);
+      background: #142139;
+    }
+    .stat {
+      flex-direction: column;
+      align-items: start;
+      gap: 6px;
+      min-width: 0;
+    }
+    .stat strong {
+      font: 15px var(--mono);
+    }
+    #inspect {
+      font-size: 16px;
+      color: var(--mint);
+    }
+    footer {
+      line-height: 1.6;
+      margin: 18px 0;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      [data-enter] {
+        animation: enter 0.42s ease-out;
+      }
+      .bar {
+        animation: reveal 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      @keyframes enter {
+        from {
+          opacity: 0;
+          transform: translateY(8px);
+        }
+      }
+      @keyframes reveal {
+        from {
+          transform: scaleX(0);
+        }
+      }
+    }
+    @media (max-width: 760px) {
+      :root {
+        --label: 100px;
+      }
+      main {
+        padding: 16px 0;
+      }
+      header {
+        padding-bottom: 14px;
+      }
+      .intro {
+        margin: 24px 0;
+      }
+      .tail {
+        display: none;
+      }
+      .brand {
+        font-size: 19px;
+      }
+      small,
+      .legend,
+      .axis,
+      .track,
+      .stat span,
+      footer {
+        font-size: 11px;
+      }
+      .line,
+      .controls,
+      .stats {
+        padding: 10px 12px;
+      }
+      .line,
+      .controls,
+      .legend {
+        gap: 8px;
+      }
+      #tracks {
+        margin: 12px 12px 0;
+      }
+      .legend {
+        flex-wrap: wrap;
+      }
+      .axis div span:nth-child(even) {
+        display: none;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+      }
+      .stat strong,
+      #inspect {
+        font-size: 13px;
+      }
+      button {
+        padding: 0 9px;
+        font-size: 12px;
+      }
+      #play {
+        min-width: 77px;
+      }
+      .telemetry strong {
+        font-size: 16px;
+      }
+      .controls {
+        flex-wrap: wrap;
+      }
+      #seek {
+        flex-basis: 100%;
+        order: -1;
+        margin: 0;
+        height: 44px;
+      }
+      #jump {
+        margin-left: auto;
+      }
+      #subtitle {
+        font-size: 14px;
+      }
+      .axis {
+        font-size: 10px;
+      }
+      .track {
+        min-height: 46px;
+      }
+      .lane {
+        height: 46px;
+      }
+      .bar {
+        top: 10px;
+        height: 26px;
+      }
+      .telemetry {
+        min-height: 64px;
+      }
+      .plot {
+        height: 62px;
+      }
+      #source {
+        max-width: 122px;
+        text-align: right;
+        line-height: 1.6;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * {
+        transition: none !important;
+      }
+    }
+  </style>
+  <main class="wrap">
+    <header>
+      <div class="brand">
+        <svg width="31" height="28" viewBox="0 0 31 28" aria-hidden="true">
+          <path stroke="#56e1ce" stroke-width="4" d="M1 5h16M6 14h16M11 23h6" />
+          <path stroke="#ff896b" stroke-width="4" d="M19 23h11" /></svg
+        >Aftertrace
+      </div>
+      <small id="source"></small>
+    </header>
+    <div class="intro" data-enter>
+      <div>
+        <h1 id="title"></h1>
+        <p id="subtitle"></p>
+      </div>
+      <div class="tail">
+        <div id="duration"></div>
+        <small>observed after exit</small>
+      </div>
+    </div>
+    <section aria-label="Process replay" data-enter>
+      <div class="line">
+        <div class="legend">
+          <span>Before exit</span><span>After exit</span>
+        </div>
+        <button id="metric">Plot: CPU %</button>
+      </div>
+      <div id="tracks"></div>
+      <div class="controls">
+        <button id="play">Replay</button
+        ><input
+          id="seek"
+          type="range"
+          min="0"
+          max="10000"
+          value="10000"
+          aria-label="Trace time"
+        /><output id="clock"></output><button id="jump">Jump to exit</button>
+      </div>
+      <div class="stats">
+        <div class="stat">
+          <span>Selected process</span><strong id="inspect"></strong>
+        </div>
+        <div class="stat"><span>Parent</span><strong id="parent"></strong></div>
+        <div class="stat">
+          <span>Last sample at cursor</span><strong id="last"></strong>
+        </div>
+        <div class="stat">
+          <span>Final state</span><strong id="state"></strong>
+        </div>
+      </div>
+    </section>
+    <nav aria-label="Project" style="margin-top:22px;display:flex;gap:18px;align-items:center;flex-wrap:wrap">
+<a href="https://github.com/martin-rosende/aftertrace#try-it-in-a-minute" style="color:#56e1ce">Run on your machine ↗</a>
+<a href="https://github.com/martin-rosende/aftertrace" style="color:white">View source on GitHub ↗</a>
+</nav><footer>
+      Offline capture · CPU per core · Resident memory · Short-lived workers may
+      escape sampling.
+    </footer>
+  </main>
+  <script>
+    const data = {"version":1,"exit":2,"end":5,"code":0,"denied":false,"compacted":false,"demo":true,"rows":[{"parent":null,"state":"ended","points":[[0.0,10.1,26214400],[0.05,10.6,26476544],[0.1,10.5,26738688],[0.15,10.7,27000832],[0.2,11.7,27262976],[0.25,13.1,27525120],[0.3,14.1,27787264],[0.35,13.8,28049408],[0.4,12.5,28311552],[0.45,11.2,28573696],[0.5,10.5,28835840],[0.55,10.6,29097984],[0.6,10.5,29360128],[0.65,9.5,29622272],[0.7,7.7,29884416],[0.75,5.9,30146560],[0.8,4.9,30408704],[0.85,5.1,30670848],[0.9,5.8,30932992],[0.95,6.0,31195136],[1.0,5.6,31457280],[1.05,4.9,31719424],[1.1,5.1,31981568],[1.15,6.4,32243712],[1.2,8.3,32505856],[1.25,9.9,32768000],[1.3,10.6,33030144],[1.35,10.5,33292288],[1.4,10.6,33554432],[1.45,11.5,33816576],[1.5,13.0,34078720],[1.55,14.0,34340864],[1.6,13.9,34603008],[1.65,12.7,34865152],[1.7,11.3,35127296],[1.75,10.6,35389440],[1.8,10.5,35651584],[1.85,10.5,35913728],[1.9,9.7,36175872],[1.95,8.0,36438016],[2.0,6.1,36700160]]},{"parent":0,"state":"ended","points":[[0.25,45.3,50593792],[0.3,48.5,50855936],[0.35,47.5,51118080],[0.4,43.1,51380224],[0.45,38.5,51642368],[0.5,36.2,51904512],[0.55,36.3,52166656],[0.6,36.1,52428800],[0.65,32.9,52690944],[0.7,26.6,52953088],[0.75,20.2,53215232],[0.8,16.9,53477376],[0.85,17.5,53739520],[0.9,19.8,54001664],[0.95,20.7,54263808],[1.0,19.1,54525952],[1.05,17.0,54788096],[1.1,17.4,55050240],[1.15,21.9,55312384],[1.2,28.7,55574528],[1.25,34.2,55836672],[1.3,36.4,56098816],[1.35,36.2,56360960],[1.4,36.6,56623104],[1.45,39.7,56885248],[1.5,44.7,57147392],[1.55,48.3,57409536],[1.6,47.9,57671680]]},{"parent":0,"state":"running","points":[[0.6,67.6,80740352],[0.65,61.5,81002496],[0.7,49.8,81264640],[0.75,37.8,81526784],[0.8,31.6,81788928],[0.85,32.7,82051072],[0.9,37.1,82313216],[0.95,38.8,82575360],[1.0,35.8,82837504],[1.05,31.8,83099648],[1.1,32.6,83361792],[1.15,41.0,83623936],[1.2,53.7,83886080],[1.25,64.0,84148224],[1.3,68.1,84410368],[1.35,67.7,84672512],[1.4,68.4,84934656],[1.45,74.3,85196800],[1.5,83.6,85458944],[1.55,90.3,85721088],[1.6,89.6,85983232],[1.65,82.0,86245376],[1.7,72.9,86507520],[1.75,68.0,86769664],[1.8,67.9,87031808],[1.85,67.9,87293952],[1.9,62.7,87556096],[1.95,51.5,87818240],[2.0,39.2,88080384],[2.05,32.0,88342528],[2.1,32.3,88604672],[2.15,36.5,88866816],[2.2,38.9,89128960],[2.25,36.4,89391104],[2.3,32.1,89653248],[2.35,32.1,89915392],[2.4,39.5,90177536],[2.45,52.0,90439680],[2.5,63.0,90701824],[2.55,67.9,90963968],[2.6,67.8,91226112],[2.65,68.1,91488256],[2.7,73.2,91750400],[2.75,82.3,92012544],[2.8,89.8,92274688],[2.85,90.2,92536832],[2.9,83.2,92798976],[2.95,74.0,93061120],[3.0,68.3,93323264],[3.05,67.7,93585408],[3.1,68.1,93847552],[3.15,63.8,94109696],[3.2,53.2,94371840],[3.25,40.6,94633984],[3.3,32.5,94896128],[3.35,31.9,95158272],[3.4,36.0,95420416],[3.45,38.8,95682560],[3.5,36.9,95944704],[3.55,32.6,96206848],[3.6,31.7,96468992],[3.65,38.1,96731136],[3.7,50.3,96993280],[3.75,61.8,97255424],[3.8,67.6,97517568],[3.85,68.0,97779712],[3.9,67.8,98041856],[3.95,72.2,98304000],[4.0,81.1,98566144],[4.05,89.1,98828288],[4.1,90.6,99090432],[4.15,84.4,99352576],[4.2,75.1,99614720],[4.25,68.8,99876864],[4.3,67.6,100139008],[4.35,68.2,100401152],[4.4,64.7,100663296],[4.45,54.9,100925440],[4.5,42.2,101187584],[4.55,33.1,101449728],[4.6,31.6,101711872],[4.65,35.4,101974016],[4.7,38.7,102236160],[4.75,37.4,102498304],[4.8,33.1,102760448],[4.85,31.4,103022592],[4.9,36.9,103284736],[4.95,48.5,103546880],[5.0,60.5,103809024]]}]};
+    const by = (id) => document.getElementById(id),
+      rows = data.rows,
+      end = data.end || 0.000001;
+    const count = rows.slice(1).filter((r) => r.state === "running").length;
+    const partial = data.denied || !rows[0]?.points.length;
+    const fmt = (t) => t.toFixed(2) + "s",
+      nameOf = (i) => (i ? "Worker " + String(i).padStart(2, "0") : "Root");
+    by("source").textContent =
+      (data.demo ? "SYNTHETIC DEMO" : "LOCAL TRACE") + "  /  " + fmt(end);
+    by("duration").textContent = "+" + fmt(end - data.exit);
+    by("title").textContent = count
+      ? count +
+        (count === 1 ? " worker is" : " workers are") +
+        " still running."
+      : partial
+        ? "Incomplete capture."
+        : "No survivors observed.";
+    by("subtitle").textContent =
+      "Root exited with code " +
+      data.code +
+      " at " +
+      fmt(data.exit) +
+      ". Observed for " +
+      fmt(end - data.exit) +
+      " after exit." +
+      (partial ? " Some samples were unavailable." : "") +
+      (data.compacted ? " Older samples were condensed." : "");
+    let metric = 1,
+      selected = Math.max(
+        0,
+        rows.findIndex((r, i) => i && r.state === "running"),
+      ),
+      frame;
+    function draw() {
+      const area = by("tracks");
+      area.innerHTML =
+        '<div class="axis"><span>PROCESS</span><div></div></div>';
+      for (let i = 0; i <= 4; i++) {
+        const tick = document.createElement("span");
+        tick.textContent = fmt((end * i) / 4);
+        area.querySelector(".axis div").append(tick);
+      }
+      let peak = 1;
+      for (const row of rows)
+        for (const p of row.points) peak = Math.max(peak, p[metric] || 0);
+      rows.forEach((r, i) => {
+        const btn = document.createElement("button");
+        btn.className = "track";
+        btn.setAttribute("aria-pressed", selected === i);
+        btn.onclick = () => {
+          selected = i;
+          plots();
+          document
+            .querySelectorAll(".track")
+            .forEach((el, j) => el.setAttribute("aria-pressed", j === i));
+          inspect();
+        };
+        const label = document.createElement("span");
+        label.textContent = (i ? "↳ " : "") + nameOf(i);
+        btn.append(label);
+        const lane = document.createElement("div");
+        lane.className = "lane";
+        lane.onclick = seekToClick;
+        btn.append(lane);
+        area.append(btn);
+        if (!r.points.length) return;
+        const start = r.points[0][0],
+          span = r.points.at(-1)[0] - start;
+        const split = Math.min(
+          100,
+          Math.max(0, ((data.exit - start) / (span || 0.000001)) * 100),
+        );
+        const bar = document.createElement("div");
+        bar.className = "bar";
+        lane.append(bar);
+        bar.style.cssText =
+          "left:" +
+          Math.min(99.5, (100 * start) / end) +
+          "%;width:" +
+          Math.max(0.5, (100 * span) / end) +
+          "%;background:linear-gradient(90deg,#56e1ce " +
+          split +
+          "%,#ff805e " +
+          split +
+          "%)";
+        const line = r.points
+          .map(
+            (p) =>
+              (((p[0] - start) / (span || 1)) * 1000).toFixed(2) +
+              "," +
+              (32 - (30 * (p[metric] || 0)) / peak).toFixed(2),
+          )
+          .join(" ");
+        bar.innerHTML =
+          '<svg viewBox="0 0 1000 34" preserveAspectRatio="none"><polygon fill="#10192d66" points="0,34 ' +
+          line +
+          ' 1000,34"/></svg>';
+      });
+      const needle = document.createElement("div");
+      needle.className = "needle";
+      needle.innerHTML =
+        '<i style="left:' +
+        (100 * data.exit) / end +
+        '%"></i><i id="cursor"></i>';
+      area.append(needle);
+      plots();
+      inspect();
+    }
+    function plots() {
+      const r = rows[selected];
+      document.querySelectorAll(".telemetry").forEach((x) => x.remove());
+      if (!r) return;
+      for (const field of [1, 2]) {
+        const row = document.createElement("div");
+        row.className = "telemetry";
+        row.innerHTML =
+          "<span>" +
+          (field === 1 ? "CPU" : "Memory") +
+          '<strong id="value' +
+          field +
+          '"></strong></span><div class="plot"></div>';
+        const lane = row.lastChild;
+        lane.onclick = seekToClick;
+        const max = Math.max(1, ...r.points.map((p) => p[field] || 0));
+        const points = r.points.filter((p) => p[field] !== null);
+        const coords = points.map((p) => [
+          (p[0] / end) * 1000,
+          74 - (66 * p[field]) / max,
+        ]);
+        const line = coords.map((c) => c.join(",")).join(" ");
+        if (coords.length) {
+          const split = (100 * data.exit) / end;
+          const ink = "url(#g" + field + ")";
+          const shape =
+            field === 1
+              ? coords
+                  .map(([x, y]) => '<path d="M' + x + " 76V" + y + '"/>')
+                  .join("")
+              : '<polygon stroke="none" fill="' +
+                ink +
+                '" opacity=".22" points="' +
+                coords[0][0] +
+                ",76 " +
+                line +
+                " " +
+                coords.at(-1)[0] +
+                ',76"/><polyline fill="none" points="' +
+                line +
+                '"/>';
+          lane.innerHTML =
+            '<svg viewBox="0 0 1000 80" preserveAspectRatio="none"><defs><linearGradient gradientUnits="userSpaceOnUse" x1="0" x2="1000" id="g' +
+            field +
+            '"><stop offset="' +
+            split +
+            '%" stop-color="#56e1ce"/><stop offset="' +
+            split +
+            '%" stop-color="#ff896b"/></linearGradient></defs><g stroke="' +
+            ink +
+            '" stroke-width="' +
+            (field === 1
+              ? Math.max(0.7, Math.min(7, 600 / points.length))
+              : 2.5) +
+            '">' +
+            shape +
+            "</g></svg>";
+        }
+        by("tracks").append(row);
+      }
+    }
+    function seekToClick(e) {
+      const box = e.currentTarget.getBoundingClientRect();
+      by("seek").value = (10000 * (e.clientX - box.left)) / box.width;
+      stop();
+      inspect();
+    }
+    function inspect() {
+      const t = (by("seek").value / 10000) * end;
+      by("cursor").style.left = (100 * t) / end + "%";
+      by("clock").value = fmt(t);
+      const r = rows[selected];
+      if (!r) {
+        by("inspect").textContent = "No samples";
+        return;
+      }
+      let p;
+      for (const point of r.points) {
+        if (point[0] > t + 0.0000001) break;
+        p = point;
+      }
+      by("inspect").textContent = nameOf(selected);
+      by("parent").textContent = selected ? nameOf(r.parent) : "—";
+      by("state").textContent = r.state;
+      by("state").style.color =
+        r.state === "running" ? "var(--coral)" : "inherit";
+      by("last").textContent = p ? fmt(p[0]) : "—";
+      by("value1").textContent =
+        p && p[1] !== null ? p[1].toFixed(1) + "%" : "—";
+      by("value2").textContent = p ? (p[2] / 1048576).toFixed(1) + " MiB" : "—";
+    }
+    function stop() {
+      cancelAnimationFrame(frame);
+      frame = null;
+      by("play").classList.remove("playing");
+      by("play").textContent = +by("seek").value === 10000 ? "Replay" : "Play";
+    }
+    by("play").onclick = () => {
+      if (frame) {
+        stop();
+        return;
+      }
+      if (+by("seek").value === 10000) by("seek").value = 0;
+      const start = performance.now() - (by("seek").value * end) / 10;
+      by("play").textContent = "Pause";
+      by("play").classList.add("playing");
+      function step(now) {
+        by("seek").value = ((now - start) * 10) / end;
+        inspect();
+        if (+by("seek").value >= 10000) stop();
+        else frame = requestAnimationFrame(step);
+      }
+      frame = requestAnimationFrame(step);
+    };
+    by("jump").onclick = () => {
+      by("seek").value = Math.ceil((data.exit / end) * 10000);
+      stop();
+      inspect();
+    };
+    by("seek").oninput = () => {
+      stop();
+      inspect();
+    };
+    by("metric").onclick = () => {
+      metric = 3 - metric;
+      by("metric").textContent = metric === 1 ? "Plot: CPU %" : "Plot: Memory";
+      draw();
+    };
+    draw();
+  </script>
+</html>
