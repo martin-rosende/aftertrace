@@ -2,13 +2,21 @@
 
 **Your command finished. Did its processes?**
 
-![Aftertrace replays a synthetic process tree. The root exits with code 0 at two seconds. Worker 02 is still running at five seconds.](docs/cover.webp)
+[![A worker keeps running after the tests finish. Aftertrace follows it into an offline CPU and memory replay.](docs/film.webp)](https://github.com/martin-rosende/aftertrace/releases/download/v0.1.0/Aftertrace.mp4)
+
+[Watch the 32-second launch film with sound](https://github.com/martin-rosende/aftertrace/releases/download/v0.1.0/Aftertrace.mp4) · [Download the interactive demo](https://github.com/martin-rosende/aftertrace/releases/download/v0.1.0/replay.html)
 
 Trace a command and its child processes, replay CPU and memory in an offline HTML timeline, and catch orphaned workers in CI. Python 3.10+ and one runtime dependency, psutil.
 
 ## Try it in a minute
 
-Clone this repository and run these commands from its root with [uv](https://docs.astral.sh/uv/).
+Run the tagged release with [uv](https://docs.astral.sh/uv/) in an empty directory.
+
+```sh
+uvx --from git+https://github.com/martin-rosende/aftertrace.git@v0.1.0 aftertrace --demo
+```
+
+Or clone this repository and run these commands from its root.
 
 ```sh
 uv run python -m aftertrace --verify
