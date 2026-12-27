@@ -56,6 +56,39 @@ def verdict(data, strict):
     return 0
 
 
+def verify():
+    """Probe collection on this host using only short, self-ending commands."""
+    marker = "AFTERTRACE_PRIVATE_PROBE"
+    clean = record(
+        [sys.executable, "-c", "import time; time.sleep(.25)", marker], 0.04, 0.1
+    )
+    launcher = (
+        "import subprocess,sys,time; "
+        "subprocess.Popen([sys.executable,'-c','import time;time.sleep(1.6)']); "
+        "time.sleep(.55)"
+    )
+    survivor = record([sys.executable, "-c", launcher, marker], 0.04, 0.35)
+    reports = [render(trace) for trace in (clean, survivor)]
+    checks = {
+        "clean exit": verdict(clean, True) == 0,
+        "worker observed after exit": survivor["code"] == 0
+        and verdict(survivor, True) == 3
+        and any(
+            row["points"]
+            and row["points"][-1][0] > survivor["exit"]
+            and row["state"] == "running"
+            for row in survivor["rows"][1:]
+        ),
+        "private argument excluded": all(marker not in html for html in reports),
+        "offline replay embedded": all(
+            "default-src 'none'" in html and "__TRACE__" not in html for html in reports
+        ),
+    }
+    for name, passed in checks.items():
+        print("PASS" if passed else "FAIL", name)
+    return 0 if all(checks.values()) else 1
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Replay descendants of a trusted command. Use -- before the command."
@@ -83,7 +116,16 @@ def main(argv=None):
     parser.add_argument("-o", "--output", type=Path, default=Path("aftertrace.html"))
     parser.add_argument("--json", type=Path, help="also save a machine-readable trace")
     parser.add_argument("command", nargs=argparse.REMAINDER)
+    parser.add_argument(
+        "--verify",
+        action="store_true",
+        help="run local self-checks without writing files",
+    )
     args = parser.parse_args(argv)
+    if args.verify:
+        if args.command or args.demo:
+            parser.error("run --verify on its own")
+        return verify()
     cmd = args.command
     if cmd[:1] == ["--"]:
         cmd = cmd[1:]

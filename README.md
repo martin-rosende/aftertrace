@@ -8,13 +8,18 @@ Trace a command and its child processes, replay CPU and memory in an offline HTM
 
 ## Try it in a minute
 
-From a checkout, run these commands with [uv](https://docs.astral.sh/uv/).
+Clone this repository and run these commands from its root with [uv](https://docs.astral.sh/uv/).
 
 ```sh
-uv run aftertrace --demo
+uv run python -m aftertrace --verify
+uv run python -m aftertrace --demo
 ```
 
+The first command launches two self-ending fixtures and checks detection, argument privacy and report generation. It writes no reports.
+
 Open **aftertrace.html** in a browser. Select Worker 02, jump to exit, then switch from CPU to memory. This example uses synthetic data. To install the CLI in your current Python environment, run `python -m pip install .`.
+
+[![Tests](https://github.com/martin-rosende/aftertrace/actions/workflows/test.yml/badge.svg)](https://github.com/martin-rosende/aftertrace/actions/workflows/test.yml)
 
 ## Catch a real survivor
 
