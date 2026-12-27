@@ -2,6 +2,10 @@
 
 **Your command finished. Did its processes?**
 
+[**Try the interactive demo**](https://martin-rosende.github.io/aftertrace/) · [Catch a real survivor](#catch-a-real-survivor) · [See the benchmark](docs/measurement.md)
+
+Select Worker 02 and jump to exit. The worker keeps using CPU for the next three seconds.
+
 [![A worker keeps running after the tests finish. Aftertrace follows it into an offline CPU and memory replay.](docs/film.webp)](https://github.com/martin-rosende/aftertrace/releases/download/v0.1.0/Aftertrace.mp4)
 
 [Watch the 32-second launch film with sound](https://github.com/martin-rosende/aftertrace/releases/download/v0.1.0/Aftertrace.mp4) · [Download the interactive demo](https://github.com/martin-rosende/aftertrace/releases/download/v0.1.0/replay.html)
@@ -75,5 +79,7 @@ uv run python -m tests.benchmark
 ```
 
 If you find a missed worker, a minimal self-ending reproduction with your OS and interval helps most. Please leave private commands and logs out of issues.
+
+If this helps you debug a test suite, star the repository to find it again when the next build hangs.
 
 [MIT license](LICENSE)
