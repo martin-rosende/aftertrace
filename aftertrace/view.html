@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'"
+  />
+  <title>Aftertrace · Process replay</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #10192d;
+      color: #eef6ff;
+      font:
+        16px system-ui,
+        sans-serif;
+      --mint: #56e1ce;
+      --coral: #ff805e;
+      --line: #30405b;
+      --muted: #a9bad1;
+    }
+    main {
+      width: min(1160px, 93%);
+      margin: 3vw auto;
+    }
+    header,
+    .line,
+    .controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header {
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 22px;
+      font-size: 21px;
+      letter-spacing: -0.7px;
+    }
+    b:before {
+      content: "▰ ▰";
+      color: var(--mint);
+      letter-spacing: -4px;
+      margin-right: 15px;
+    }
+    small,
+    .mono,
+    button,
+    output {
+      font:
+        14px ui-monospace,
+        Menlo,
+        monospace;
+      letter-spacing: 0;
+    }
+    small,
+    p {
+      color: var(--muted);
+    }
+    h1 {
+      font-size: clamp(34px, 5vw, 68px);
+      letter-spacing: -0.055em;
+      line-height: 1.04;
+      margin: 44px 0 12px;
+      max-width: 950px;
+    }
+    em {
+      color: var(--coral);
+      font-style: normal;
+    }
+    p {
+      line-height: 1.55;
+      margin: 10px 0 28px;
+    }
+    section {
+      background: #16233c;
+      padding: clamp(12px, 2.5vw, 30px);
+      border-radius: 16px;
+    }
+    button {
+      background: transparent;
+      color: inherit;
+      cursor: pointer;
+      border: 1px solid #54637d;
+      border-radius: 7px;
+      padding: 10px 15px;
+    }
+    button:hover,
+    button[aria-pressed="true"] {
+      background: #263958;
+    }
+    button:focus-visible,
+    input:focus-visible {
+      outline: 2px solid white;
+    }
+    #play {
+      background: var(--mint);
+      color: #10192d;
+      border: 0;
+      min-width: 94px;
+      font-weight: bold;
+    }
+    .controls {
+      margin: 18px 0 8px;
+    }
+    input {
+      flex: 1;
+      min-width: 70px;
+      accent-color: var(--mint);
+    }
+    #tracks {
+      position: relative;
+      margin: 32px 0 14px;
+      --label: clamp(102px, 19%, 205px);
+    }
+    .track,
+    .axis {
+      display: grid;
+      grid-template-columns: var(--label) 1fr;
+      width: 100%;
+      align-items: center;
+      font-size: 13px;
+      border: 0;
+      padding: 0;
+      text-align: left;
+    }
+    .track {
+      min-height: 60px;
+      border-top: 1px solid var(--line);
+      border-radius: 0;
+    }
+    .axis {
+      color: var(--muted);
+      font: 12px monospace;
+      margin-bottom: 12px;
+    }
+    .axis div {
+      display: flex;
+      justify-content: space-between;
+    }
+    .lane {
+      position: relative;
+      height: 45px;
+      background: repeating-linear-gradient(
+        90deg,
+        #30405b88 0 1px,
+        transparent 1px 25%
+      );
+    }
+    .bar {
+      position: absolute;
+      height: 34px;
+      top: 6px;
+      border-radius: 5px;
+      overflow: hidden;
+    }
+    .bar svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .needle {
+      position: absolute;
+      inset: 23px 0 0 var(--label);
+      pointer-events: none;
+    }
+    .needle i {
+      position: absolute;
+      height: 100%;
+      border-left: 2px solid white;
+    }
+    .needle i:first-child {
+      border-left: 2px dashed var(--coral);
+    }
+    .legend {
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .legend span {
+      color: var(--mint);
+    }
+    #inspect {
+      padding: 20px 0 0;
+      line-height: 1.8;
+    }
+    .caption {
+      font-size: 14px;
+    }
+    #metric {
+      color: var(--mint);
+    }
+    footer {
+      margin-top: 24px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    @media (max-width: 600px) {
+      .track,
+      .axis,
+      small,
+      .mono,
+      output {
+        font-size: 11px;
+      }
+      .track {
+        min-height: 50px;
+      }
+      button {
+        padding: 9px;
+      }
+      #play {
+        min-width: 72px;
+      }
+      #tracks {
+        --label: 95px;
+      }
+    }
+  </style>
+  <main>
+    <header><b>Aftertrace</b><small id="source"></small></header>
+    <h1 id="title"></h1>
+    <p id="subtitle"></p>
+    <section aria-label="Timeline">
+      <div class="line">
+        <div class="legend">
+          <span>● Command active</span>　<em>┊ Root exit　● After exit</em>
+        </div>
+        <button id="metric">Plot: CPU %</button>
+      </div>
+      <div id="tracks"></div>
+      <div class="controls">
+        <button id="play">Replay</button
+        ><input
+          id="seek"
+          aria-label="Trace time"
+          type="range"
+          min="0"
+          max="10000"
+          value="10000"
+        /><output id="clock"></output><button id="jump">Jump to exit</button>
+      </div>
+      <div class="mono" id="inspect"></div>
+    </section>
+    <p class="caption">
+      Select a process to inspect its last sample at the cursor. Waves share one
+      scale per metric. CPU is per core. Memory is resident size. A bar ends at
+      the last observation.
+    </p>
+    <footer>
+      Offline report · Only descendants seen during sampling appear here. A
+      surviving worker may be intentional.
+    </footer>
+  </main>
+  <script>
+    const data = __TRACE__;
+    const by = (id) => document.getElementById(id),
+      rows = data.rows,
+      end = data.end || 0.000001;
+    const count = rows.slice(1).filter((r) => r.state === "running").length;
+    const partial = data.denied || !rows[0]?.points.length;
+    const fmt = (t) => t.toFixed(2) + "s",
+      nameOf = (i) => (i ? "Worker " + String(i).padStart(2, "0") : "Root");
+    by("source").textContent =
+      (data.demo ? "SYNTHETIC DEMO" : "LOCAL TRACE") + "  /  " + fmt(end);
+    by("title").textContent = count
+      ? count +
+        (count === 1 ? " worker is" : " workers are") +
+        " still running."
+      : partial
+        ? "Incomplete capture."
+        : "No survivors observed.";
+    by("subtitle").textContent =
+      "Root exited with code " +
+      data.code +
+      " at " +
+      fmt(data.exit) +
+      ". Observed for " +
+      fmt(end - data.exit) +
+      " after exit." +
+      (partial ? " Some samples were unavailable." : "") +
+      (data.compacted ? " Older samples were condensed." : "");
+    let metric = 1,
+      selected = Math.max(
+        0,
+        rows.findIndex((r, i) => i && r.state === "running"),
+      ),
+      frame;
+    function draw() {
+      const area = by("tracks");
+      area.innerHTML =
+        '<div class="axis"><span>PROCESS</span><div></div></div>';
+      for (let i = 0; i <= 4; i++) {
+        const tick = document.createElement("span");
+        tick.textContent = fmt((end * i) / 4);
+        area.querySelector(".axis div").append(tick);
+      }
+      let peak = 1;
+      for (const row of rows)
+        for (const p of row.points) peak = Math.max(peak, p[metric] || 0);
+      rows.forEach((r, i) => {
+        const btn = document.createElement("button");
+        btn.className = "track";
+        btn.setAttribute("aria-pressed", selected === i);
+        btn.onclick = () => {
+          selected = i;
+          document
+            .querySelectorAll(".track")
+            .forEach((el, j) => el.setAttribute("aria-pressed", j === i));
+          inspect();
+        };
+        const label = document.createElement("span");
+        label.textContent = (i ? "↳ " : "") + nameOf(i);
+        btn.append(label);
+        const lane = document.createElement("div");
+        lane.className = "lane";
+        btn.append(lane);
+        area.append(btn);
+        if (!r.points.length) return;
+        const start = r.points[0][0],
+          span = r.points.at(-1)[0] - start;
+        const split = Math.min(
+          100,
+          Math.max(0, ((data.exit - start) / (span || 0.000001)) * 100),
+        );
+        const bar = document.createElement("div");
+        bar.className = "bar";
+        lane.append(bar);
+        bar.style.cssText =
+          "left:" +
+          Math.min(99.5, (100 * start) / end) +
+          "%;width:" +
+          Math.max(0.5, (100 * span) / end) +
+          "%;background:linear-gradient(90deg,#56e1ce " +
+          split +
+          "%,#ff805e " +
+          split +
+          "%)";
+        const line = r.points
+          .map(
+            (p) =>
+              (((p[0] - start) / (span || 1)) * 1000).toFixed(2) +
+              "," +
+              (32 - (30 * (p[metric] || 0)) / peak).toFixed(2),
+          )
+          .join(" ");
+        bar.innerHTML =
+          '<svg viewBox="0 0 1000 34" preserveAspectRatio="none"><polygon fill="#10192d66" points="0,34 ' +
+          line +
+          ' 1000,34"/></svg>';
+      });
+      const needle = document.createElement("div");
+      needle.className = "needle";
+      needle.innerHTML =
+        '<i style="left:' +
+        (100 * data.exit) / end +
+        '%"></i><i id="cursor"></i>';
+      area.append(needle);
+      inspect();
+    }
+    function inspect() {
+      const t = (by("seek").value / 10000) * end;
+      by("cursor").style.left = (100 * t) / end + "%";
+      by("clock").value = fmt(t);
+      const r = rows[selected];
+      if (!r) {
+        by("inspect").textContent = "No samples";
+        return;
+      }
+      let p;
+      for (const point of r.points) {
+        if (point[0] > t + 0.0000001) break;
+        p = point;
+      }
+      by("inspect").textContent =
+        nameOf(selected) +
+        (selected ? " ← " + nameOf(r.parent) : "") +
+        "  ·  " +
+        (p
+          ? "Sample " +
+            fmt(p[0]) +
+            "  ·  CPU " +
+            (p[1] === null ? "—" : p[1] + "%") +
+            "  ·  " +
+            (p[2] / 1048576).toFixed(1) +
+            " MiB"
+          : "No sample yet") +
+        "  ·  Final state: " +
+        r.state;
+    }
+    function stop() {
+      cancelAnimationFrame(frame);
+      frame = null;
+      by("play").textContent = +by("seek").value === 10000 ? "Replay" : "Play";
+    }
+    by("play").onclick = () => {
+      if (frame) {
+        stop();
+        return;
+      }
+      if (+by("seek").value === 10000) by("seek").value = 0;
+      const start = performance.now() - (by("seek").value * end) / 10;
+      by("play").textContent = "Pause";
+      function step(now) {
+        by("seek").value = ((now - start) * 10) / end;
+        inspect();
+        if (+by("seek").value >= 10000) stop();
+        else frame = requestAnimationFrame(step);
+      }
+      frame = requestAnimationFrame(step);
+    };
+    by("jump").onclick = () => {
+      by("seek").value = Math.ceil((data.exit / end) * 10000);
+      stop();
+      inspect();
+    };
+    by("seek").oninput = () => {
+      stop();
+      inspect();
+    };
+    by("metric").onclick = () => {
+      metric = 3 - metric;
+      by("metric").textContent = metric === 1 ? "Plot: CPU %" : "Plot: Memory";
+      draw();
+    };
+    draw();
+  </script>
+</html>

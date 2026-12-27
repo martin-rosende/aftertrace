@@ -1,0 +1,15 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "aftertrace"
+version = "0.1.0"
+description = "Replay a command's process tree after it exits"
+requires-python = ">=3.10"
+dependencies = ["psutil>=6.1,<8"]
+license = "MIT"
+readme = "README.md"
+
+[project.scripts]
+aftertrace = "aftertrace.cli:main"
